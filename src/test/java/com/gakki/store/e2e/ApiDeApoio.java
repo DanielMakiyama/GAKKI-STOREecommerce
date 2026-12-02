@@ -392,6 +392,27 @@ public final class ApiDeApoio {
                 .build());
     }
 
+    /**
+     * Extensão da RF0042 — tenta negar a troca e devolve só o status HTTP.
+     *
+     * <p>Não passa por {@code enviar} de propósito: os casos que usam
+     * isto querem ver a recusa (400, 409), e {@code enviar} transforma
+     * qualquer status de erro em exceção.
+     */
+    public static int statusAoNegarTroca(String tokenAdmin, long trocaId, String motivo) {
+        HttpRequest requisicao;
+        try {
+            requisicao = autenticada("/trocas/" + trocaId + "/negar", tokenAdmin)
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            JSON.writeValueAsString(java.util.Map.of("motivo", motivo))))
+                    .header("Content-Type", "application/json")
+                    .build();
+            return CLIENTE.send(requisicao, HttpResponse.BodyHandlers.ofString()).statusCode();
+        } catch (Exception e) {
+            throw new IllegalStateException("Falha ao negar a troca " + trocaId, e);
+        }
+    }
+
     public static int quantidadeDeNotificacoes(String token) {
         return enviar(autenticada("/notificacoes?size=100", token).GET().build())
                 .get("content").size();

@@ -351,6 +351,11 @@ public final class BancoDeApoio {
         return umCampoDaTroca(numero, "retorna_estoque", Boolean.class);
     }
 
+    /** Motivo gravado na negativa (extensão da RF0042); nulo nos demais estados. */
+    public static String motivoDaNegativa(String numero) {
+        return umCampoDaTroca(numero, "motivo_negativa", String.class);
+    }
+
     private static <T> T umCampoDaTroca(String numero, String coluna, Class<T> tipo) {
         // Coluna escolhida por este arquivo, nunca por entrada externa.
         String sql = "SELECT " + coluna + " FROM troca WHERE numero = ?";

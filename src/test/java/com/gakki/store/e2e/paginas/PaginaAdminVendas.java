@@ -4,7 +4,7 @@ import org.openqa.selenium.By;
 
 /**
  * As abas de Pedidos e Trocas do painel administrativo
- * (RF0039, RF0040, RF0042 a RF0045).
+ * (RF0039, RF0040, RF0042 a RF0045, e a negativa da troca).
  *
  * <p>Arquivo próprio em vez de crescer o {@code PaginaAdmin}: aquele
  * atende o módulo Cliente (aba de clientes, busca por filtros) e esta
@@ -72,6 +72,33 @@ public final class PaginaAdminVendas {
     /** RF0042 — autorizar, o que dispara a notificação da RN0046. */
     public static By botaoAutorizar(String numero) {
         return dentroDaTroca(numero, "btn-autorizar-troca");
+    }
+
+    /** Extensão da RF0042 — abre o campo do motivo; não nega ainda. */
+    public static By botaoNegar(String numero) {
+        return dentroDaTroca(numero, "btn-negar-troca");
+    }
+
+    public static By formularioDeNegativa(String numero) {
+        return dentroDaTroca(numero, "form-negar-troca");
+    }
+
+    public static By campoMotivoDaNegativa(String numero) {
+        return dentroDaTroca(numero, "input-motivo-negativa");
+    }
+
+    /** Fica desabilitado enquanto o motivo estiver vazio. */
+    public static By botaoConfirmarNegativa(String numero) {
+        return dentroDaTroca(numero, "btn-confirmar-negativa");
+    }
+
+    public static By botaoCancelarNegativa(String numero) {
+        return dentroDaTroca(numero, "btn-cancelar-negativa");
+    }
+
+    /** O motivo exibido no cartão da troca negada. */
+    public static By motivoDaNegativa(String numero) {
+        return dentroDaTroca(numero, "troca-admin-motivo");
     }
 
     /** RF0044 — recebimento com retorno ao estoque. */

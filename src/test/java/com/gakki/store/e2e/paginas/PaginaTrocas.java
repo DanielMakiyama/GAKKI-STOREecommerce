@@ -6,9 +6,9 @@ import org.openqa.selenium.By;
  * "Minhas trocas" (RF0041 a RF0045) e as notificações da RN0046.
  *
  * <p>Os seletores apontam para os três estados do DRS — EM_TROCA,
- * TROCA_AUTORIZADA e TROCADO. O protótipo trabalhava com seis, e os
- * nomes antigos não existem mais em lugar nenhum: nem na tela, nem no
- * enum, nem no CHECK da tabela.
+ * TROCA_AUTORIZADA e TROCADO — e para TROCA_NEGADA, extensão da RF0042
+ * pedida no roteiro da entrega final. Os demais nomes do protótipo não
+ * existem mais em lugar nenhum: nem na tela, nem no enum, nem no CHECK.
  */
 public final class PaginaTrocas {
 
@@ -40,6 +40,11 @@ public final class PaginaTrocas {
     /** RF0045 — só existe depois da confirmação de recebimento. */
     public static By cupomDaTroca(String numero) {
         return dentroDaTroca(numero, "troca-cupom");
+    }
+
+    /** Extensão da RF0042 — só existe na troca negada. */
+    public static By motivoDaTroca(String numero) {
+        return dentroDaTroca(numero, "troca-motivo-negativa");
     }
 
     public static By itensDaTroca(String numero) {
