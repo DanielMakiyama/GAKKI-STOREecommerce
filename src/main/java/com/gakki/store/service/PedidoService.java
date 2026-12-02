@@ -11,6 +11,7 @@ import com.gakki.store.domain.vendas.Pedido;
 import com.gakki.store.domain.vendas.enums.StatusPedido;
 import com.gakki.store.dto.request.FinalizarCompraRequest;
 import com.gakki.store.dto.request.PagamentoCartaoRequest;
+import com.gakki.store.dto.response.AjusteEstoqueResponse;
 import com.gakki.store.dto.response.PaginaResponse;
 import com.gakki.store.dto.response.PedidoResponse;
 import com.gakki.store.exception.ConflitoException;
@@ -71,9 +72,19 @@ public class PedidoService {
         }
 
         // RN0031 conferida de novo agora, e não só na adição: entre pôr
-        carrinho.getItens().forEach(item ->
-                carrinhoService.validarDisponibilidade(
-                        item.getInstrumento(), item.getQuantidade(), cliente.getId()));
+        // no carrinho e confirmar, o estoque pode ter mudado. Pela RN0032
+        // a compra não é simplesmente recusada: o carrinho é ajustado ao
+        // disponível (quantidade reduzida, item zerado removido), e a
+        // recusa leva o alerta com o que mudou, para o cliente revisar o
+        // novo total antes de confirmar de novo. Cobrar outro valor sem
+        // ele ver seria pior do que pedir a segunda confirmação.
+        boolean estoqueMudou = carrinho.getItens().stream().anyMatch(item ->
+                carrinhoService.disponivelPara(item.getInstrumento(), cliente.getId()) < item.getQuantidade());
+
+        if (estoqueMudou) {
+            List<AjusteEstoqueResponse> ajustes = carrinhoService.ajustarCarrinhoAoEstoque(cliente.getId());
+            throw new ConflitoException(carrinhoService.descreverAjustes(ajustes));
+        }
 
         // Valores calculados aqui, nunca lidos da requisição
         BigDecimal valorItens = carrinhoMapper.totalDe(carrinho);

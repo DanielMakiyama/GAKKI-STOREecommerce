@@ -8,6 +8,7 @@ import com.gakki.store.domain.vendas.ItemCarrinho;
 import com.gakki.store.domain.vendas.ItemRetirado;
 import com.gakki.store.domain.vendas.enums.StatusPedido;
 import com.gakki.store.dto.request.ItemCarrinhoRequest;
+import com.gakki.store.dto.response.AjusteEstoqueResponse;
 import com.gakki.store.dto.response.CarrinhoResponse;
 import com.gakki.store.dto.response.FreteResponse;
 import com.gakki.store.exception.RecursoNaoEncontradoException;
@@ -22,6 +23,7 @@ import com.gakki.store.repository.PedidoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -30,8 +32,9 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
-// Carrinho, frete e bloqueio temporário (RF0031, RF0032, RF0034, RN0031, RN0044, RN0045, RNF0042).
+// Carrinho, frete e bloqueio temporário (RF0031, RF0032, RF0034, RN0031, RN0032, RN0044, RN0045, RNF0042).
 
 @Service
 @RequiredArgsConstructor
@@ -62,9 +65,43 @@ public class CarrinhoService {
         return carrinhoRepository.buscarComItens(cliente.getId())
                 .map(carrinho -> {
                     aplicarExpiracao(carrinho);
-                    return responder(carrinho);
+                    // RN0032 - conferido a cada leitura, como a expiração:
+                    // é a leitura que o carrinho e o checkout fazem ao abrir.
+                    List<AjusteEstoqueResponse> ajustes = ajustarAoEstoque(carrinho, cliente.getId());
+                    return carrinhoMapper.paraResponse(
+                            carrinho, itensRetirados(carrinho.getId()), prazoBloqueio, ajustes);
                 })
                 .orElseGet(CarrinhoResponse::vazio);
+    }
+
+    /*
+     * RN0032 na finalização da compra.
+     *
+     * Transação própria (REQUIRES_NEW) porque a compra vai ser recusada
+     * logo em seguida: dentro da transação dela, o rollback da recusa
+     * desfaria o ajuste junto, e o cliente voltaria a ver no carrinho uma
+     * quantidade que já não existe. Assim o ajuste fica gravado e a
+     * recusa só desfaz o que era da compra.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public List<AjusteEstoqueResponse> ajustarCarrinhoAoEstoque(Long clienteId) {
+        return carrinhoRepository.buscarComItens(clienteId)
+                .map(carrinho -> ajustarAoEstoque(carrinho, clienteId))
+                .orElse(List.of());
+    }
+
+    // RN0032 - o texto do alerta, num lugar só, para a recusa da finalização.
+    public String descreverAjustes(List<AjusteEstoqueResponse> ajustes) {
+        String mudancas = ajustes.stream()
+                .map(ajuste -> ajuste.removido()
+                        ? "%s foi removido por falta de estoque".formatted(ajuste.nomeInstrumento())
+                        : "%s passou de %d para %d unidade(s)".formatted(ajuste.nomeInstrumento(),
+                                ajuste.quantidadeAnterior(), ajuste.quantidadeAtual()))
+                .collect(Collectors.joining("; "));
+
+        return "A disponibilidade em estoque mudou e o carrinho foi atualizado: %s. "
+                .formatted(mudancas)
+                + "Revise o carrinho e confirme a compra novamente.";
     }
 
     // RF0031 - adicionar item, com a quantidade escolhida já na adição.
@@ -241,6 +278,37 @@ public class CarrinhoService {
                     "Estoque insuficiente para %s: disponível %d."
                             .formatted(instrumento.getNome(), Math.max(0, disponivel)));
         }
+    }
+
+    /*
+     * RN0032 — o estoque mudou entre a adição e agora.
+     *
+     * Para cada item: se o disponível ainda cobre a quantidade, nada
+     * muda; se não cobre, a quantidade cai para o disponível; se não
+     * sobrou nada, o item sai do carrinho. O ajuste é registrado ANTES
+     * de mexer no item, para guardar a quantidade anterior.
+     *
+     * Percorre uma cópia da lista porque remover da coleção enquanto se
+     * itera sobre ela daria ConcurrentModificationException.
+     */
+    private List<AjusteEstoqueResponse> ajustarAoEstoque(Carrinho carrinho, Long clienteId) {
+        List<AjusteEstoqueResponse> ajustes = new ArrayList<>();
+
+        for (ItemCarrinho item : List.copyOf(carrinho.getItens())) {
+            int disponivel = Math.max(0, disponivelPara(item.getInstrumento(), clienteId));
+            if (disponivel >= item.getQuantidade()) {
+                continue;
+            }
+
+            ajustes.add(carrinhoMapper.paraAjuste(item, disponivel));
+
+            if (disponivel == 0) {
+                carrinho.removerItem(item);
+            } else {
+                item.setQuantidade(disponivel);
+            }
+        }
+        return ajustes;
     }
 
     // RN0044 e RN0045 — vencido o prazo, TODOS os itens do carrinho saem.

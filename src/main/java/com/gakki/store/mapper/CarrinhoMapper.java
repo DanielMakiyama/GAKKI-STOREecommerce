@@ -4,6 +4,7 @@ import com.gakki.store.domain.vendas.Carrinho;
 import com.gakki.store.domain.vendas.Instrumento;
 import com.gakki.store.domain.vendas.ItemCarrinho;
 import com.gakki.store.domain.vendas.ItemRetirado;
+import com.gakki.store.dto.response.AjusteEstoqueResponse;
 import com.gakki.store.dto.response.CarrinhoResponse;
 import com.gakki.store.dto.response.ItemCarrinhoResponse;
 import com.gakki.store.dto.response.ItemRetiradoResponse;
@@ -30,6 +31,14 @@ public class CarrinhoMapper {
     public CarrinhoResponse paraResponse(Carrinho carrinho,
                                          List<ItemRetirado> retirados,
                                          Duration prazoBloqueio) {
+        return paraResponse(carrinho, retirados, prazoBloqueio, List.of());
+    }
+
+    // RN0032 - a mesma resposta, com os ajustes de estoque feitos nesta leitura.
+    public CarrinhoResponse paraResponse(Carrinho carrinho,
+                                         List<ItemRetirado> retirados,
+                                         Duration prazoBloqueio,
+                                         List<AjusteEstoqueResponse> ajustes) {
 
         List<ItemCarrinhoResponse> itens = carrinho.getItens().stream()
                 .sorted(Comparator.comparing(ItemCarrinho::getId,
@@ -48,7 +57,18 @@ public class CarrinhoMapper {
                 carrinho.getBloqueadoAte(),
                 prazoBloqueio.toSeconds(),
                 retiradosResposta,
-                !itens.isEmpty() && retiradosResposta.isEmpty());
+                !itens.isEmpty() && retiradosResposta.isEmpty(),
+                ajustes);
+    }
+
+    // RN0032 - registra o ajuste antes de o service alterar o item.
+    public AjusteEstoqueResponse paraAjuste(ItemCarrinho item, int quantidadeDisponivel) {
+        return new AjusteEstoqueResponse(
+                item.getInstrumento().getId(),
+                item.getInstrumento().getNome(),
+                item.getQuantidade(),
+                quantidadeDisponivel,
+                quantidadeDisponivel == 0);
     }
 
     public ItemCarrinhoResponse paraResponse(ItemCarrinho item) {
