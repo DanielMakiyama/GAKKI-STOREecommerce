@@ -2,6 +2,13 @@ spring:
   application:
     name: gakki-store
 
+  # Lê o backend/.env (copiado do .env.example) como arquivo de
+  # propriedades, para o backend subir com um único comando, sem
+  # exportar variável por variável. "optional": sem o arquivo, valem as
+  # variáveis de ambiente do sistema — que também têm prioridade sobre ele.
+  config:
+    import: optional:file:.env[.properties]
+
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/gakki}
     username: ${DB_USERNAME:gakki}
