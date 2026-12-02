@@ -52,6 +52,22 @@ public final class PaginaCarrinho {
     /** Explicação de por que a compra está desabilitada (RNF0042). */
     public static final By MOTIVO_BLOQUEIO = By.cssSelector("[data-testid='motivo-compra-bloqueada']");
 
+    // ------------------------------------------------------------
+    // Ajuste ao estoque (RN0032)
+    //
+    // O mesmo componente aparece no carrinho e no checkout, com os
+    // mesmos data-testid: os seletores valem para as duas telas.
+    // ------------------------------------------------------------
+
+    public static final By AVISO_AJUSTE = By.cssSelector("[data-testid='aviso-ajuste-estoque']");
+    public static final By AJUSTES = By.cssSelector("[data-testid='ajuste-estoque']");
+    public static final By BOTAO_DISPENSAR_AJUSTE = By.cssSelector("[data-testid='btn-dispensar-ajuste']");
+
+    /** O ajuste de um produto; traz data-removido e data-quantidade-atual. */
+    public static By ajusteDoInstrumento(long instrumentoId) {
+        return By.cssSelector("[data-testid='ajuste-estoque'][data-instrumento-id='" + instrumentoId + "']");
+    }
+
     /** Mensagem de erro do carrinho — recusa de disponibilidade, por exemplo. */
     public static final By ERRO = By.cssSelector("[data-testid='erro-carrinho']");
 

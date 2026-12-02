@@ -312,6 +312,27 @@ public final class BancoDeApoio {
 
     // Volta o estoque dos 6 instrumentos do V999 aos valores do seed.
     // Cada execução da suíte compra de verdade; sem isto o estoque acaba.
+    /**
+     * RN0032 — muda o estoque por fora do fluxo do cliente, como faria
+     * uma venda no balcão ou um acerto de inventário. É a "alteração
+     * entre a adição ao carrinho e a finalização" que a regra descreve.
+     */
+    public static void definirEstoque(String codigo, int quantidade) {
+        String sql = "UPDATE instrumento SET quantidade_estoque = ? WHERE codigo = ?";
+
+        try (Connection conexao = conectar();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+
+            comando.setInt(1, quantidade);
+            comando.setString(2, codigo);
+            if (comando.executeUpdate() != 1) {
+                throw new IllegalStateException("Nenhum instrumento com o código " + codigo);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("Falha ao definir o estoque de " + codigo + " em " + URL, e);
+        }
+    }
+
     public static void restaurarEstoqueDoSeed() {
         String sql = """
                 UPDATE instrumento i
