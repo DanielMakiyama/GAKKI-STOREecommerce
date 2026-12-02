@@ -30,7 +30,8 @@ import java.util.List;
  * Pedido de troca (RF0041, RN0041).
  *
  * Agregado raiz do fluxo de troca: tem número próprio, ciclo de vida
- * próprio (RN0041, RN0042) e, ao fim, um cupom próprio (RF0045).
+ * próprio (RN0041, RN0042) e, ao fim, um cupom próprio (RF0045) — ou,
+ * quando negada, o motivo da negativa.
  *
  * `valor` é a soma dos itens trocados, calculada na solicitação e
  * congelada aqui. Precisa ficar gravada e não ser recalculada depois: o
@@ -75,6 +76,12 @@ public class Troca {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cupom_id")
     private Cupom cupom;
+
+    // Preenchido só na negativa (extensão da RF0042). Sem @NotBlank aqui:
+    // a validação de entrada é do DTO, e a coerência com o status é
+    // garantida pelo service e pelo ck_troca_negativa da V19.
+    @Column(name = "motivo_negativa", length = 180)
+    private String motivoNegativa;
 
     // @CreationTimestamp, e não só o DEFAULT now() da coluna: o Hibernate
     // inclui toda coluna mapeada no INSERT, então sem isto ele grava um
