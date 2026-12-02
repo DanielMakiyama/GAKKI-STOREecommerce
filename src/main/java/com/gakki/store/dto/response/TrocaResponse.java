@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 // RF0041 a RF0045 — o pedido de troca como a tela precisa dele.
+// motivoNegativa só vem preenchido quando o status é TROCA_NEGADA.
 public record TrocaResponse(
         Long id,
         String numero,
@@ -14,6 +15,7 @@ public record TrocaResponse(
         BigDecimal valor,
         Boolean retornaEstoque,
         CupomResponse cupomGerado,
+        String motivoNegativa,
         OffsetDateTime criadoEm,
         List<ItemTrocaResponse> itens) {
 }

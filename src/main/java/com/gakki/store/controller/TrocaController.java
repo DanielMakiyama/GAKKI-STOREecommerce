@@ -1,6 +1,7 @@
 package com.gakki.store.controller;
 
 import com.gakki.store.dto.request.ConfirmarRecebimentoTrocaRequest;
+import com.gakki.store.dto.request.NegarTrocaRequest;
 import com.gakki.store.dto.request.SolicitarTrocaRequest;
 import com.gakki.store.dto.response.PaginaResponse;
 import com.gakki.store.dto.response.TrocaResponse;
@@ -24,7 +25,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
 
-// RF0041 a RF0045 — pedido de troca, do cliente ao cupom.
+// RF0041 a RF0045 — pedido de troca, do cliente ao cupom, e a negativa
+// pelo administrador (extensão da RF0042).
 
 @RestController
 @RequestMapping("/trocas")
@@ -77,6 +79,19 @@ public class TrocaController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<TrocaResponse> autorizar(@PathVariable Long id) {
         return ResponseEntity.ok(trocaService.autorizar(id));
+    }
+
+    // Extensão da RF0042 — negativa da troca, com motivo obrigatório e
+    // notificação ao cliente. 200 com a troca atualizada, como na
+    // autorização: a tela troca o status na lista sem recarregar.
+    // Troca fora de EM_TROCA responde 409; motivo vazio, 400.
+    @PostMapping("/{id}/negar")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<TrocaResponse> negar(
+            @PathVariable Long id,
+            @Valid @RequestBody NegarTrocaRequest requisicao) {
+
+        return ResponseEntity.ok(trocaService.negar(id, requisicao.motivo()));
     }
 
     // RF0044 e RF0045 — recebimento dos itens, decisão sobre o estoque e

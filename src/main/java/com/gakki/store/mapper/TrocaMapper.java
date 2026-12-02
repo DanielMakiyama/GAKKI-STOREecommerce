@@ -31,6 +31,7 @@ public class TrocaMapper {
                 troca.getValor(),
                 troca.getRetornaEstoque(),
                 troca.getCupom() == null ? null : cupomMapper.paraResponse(troca.getCupom()),
+                troca.getMotivoNegativa(),
                 troca.getCriadoEm(),
                 itens);
     }
