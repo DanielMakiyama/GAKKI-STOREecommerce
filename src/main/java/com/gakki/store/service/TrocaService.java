@@ -31,7 +31,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 
-//Fluxo de troca, da solicitação ao cupom (RF0041 a RF0045).
+// Fluxo de troca, da solicitação ao cupom (RF0041 a RF0045), e a
+// negativa pelo administrador (extensão da RF0042).
 
 @Service
 @RequiredArgsConstructor
@@ -141,6 +142,48 @@ public class TrocaService {
         notificacaoService.notificar(troca.getCliente(),
                 "Sua solicitação de troca %s foi autorizada. Envie os itens para análise."
                         .formatted(troca.getNumero()));
+
+        return trocaMapper.paraResponse(troca);
+    }
+
+    /*
+     * Extensão da RF0042 — negativa da troca, com motivo e notificação.
+     *
+     * Só a partir de EM_TROCA: depois da autorização o cliente já foi
+     * instruído a enviar os itens (RN0046), e voltar atrás ali seria
+     * outra regra. Os itens deixam de estar em troca, para que o cliente
+     * possa solicitar de novo enquanto a compra estiver ENTREGUE (RN0043).
+     */
+    @Transactional
+    public TrocaResponse negar(Long trocaId, String motivo) {
+        Troca troca = trocaComItens(trocaId);
+        exigirStatus(troca, StatusTroca.EM_TROCA, "negar a troca");
+
+        // O DTO já barra motivo vazio; a checagem aqui protege quem
+        // chamar o service por outro caminho, e o banco tem o
+        // ck_troca_negativa como última linha (V19).
+        String motivoLimpo = motivo == null ? "" : motivo.strip();
+        if (motivoLimpo.isEmpty()) {
+            throw new RegraDeNegocioException("Informe o motivo da negativa da troca.");
+        }
+
+        troca.setStatus(StatusTroca.TROCA_NEGADA);
+        troca.setMotivoNegativa(motivoLimpo);
+        troca.setAtualizadoEm(OffsetDateTime.now());
+
+        for (ItemTroca item : troca.getItens()) {
+            item.getItemPedido().setEmTroca(false);
+        }
+
+        // Se o pedido estava EM_TROCA, todos os itens estavam em troca
+        // (RN0041); com estes liberados isso deixou de ser verdade, e a
+        // compra volta ao estado real dela. Cobre também o caso de duas
+        // trocas parciais que, juntas, tinham levado o pedido a EM_TROCA.
+        espelharNoPedido(troca, StatusPedido.EM_TROCA, StatusPedido.ENTREGUE);
+
+        notificacaoService.notificar(troca.getCliente(),
+                "Sua solicitação de troca %s foi negada. Motivo: %s"
+                        .formatted(troca.getNumero(), motivoLimpo));
 
         return trocaMapper.paraResponse(troca);
     }
