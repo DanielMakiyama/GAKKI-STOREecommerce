@@ -26,6 +26,8 @@ public final class PaginaAnaliseVendas {
     public static final By CATEGORIAS = By.cssSelector("[data-testid='analise-categoria']");
     public static final By BOTAO_CONSULTAR = By.cssSelector("[data-testid='btn-consultar-analise']");
     public static final By ERRO = By.cssSelector("[data-testid='erro-analise']");
+    // RF0058 — exporta os dados do gráfico em planilha.
+    public static final By BOTAO_EXPORTAR = By.cssSelector("[data-testid='btn-exportar-planilha']");
 
     // Gráfico (Recharts). As classes recharts-* são as que a biblioteca
     // gera (conferidas na 3.10); o data-testid do contêiner é nosso. Se

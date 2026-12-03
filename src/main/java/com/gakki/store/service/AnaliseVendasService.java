@@ -33,6 +33,16 @@ public class AnaliseVendasService {
 
     static final ZoneId FUSO_DA_LOJA = ZoneId.of("America/Sao_Paulo");
     private static final BigDecimal SEM_VENDA = new BigDecimal("0.00");
+    // RN0074 — exatamente os três status que a regra lista. EM_PROCESSAMENTO
+    // ainda não foi paga e REPROVADA não virou venda. Pedido que entrou em
+    // troca (EM_TROCA em diante) também fica fora, porque a regra não o lista.
+    private static final List<String> STATUS_CONSIDERADOS = List.of(
+            StatusPedido.APROVADA.name(),
+            StatusPedido.EM_TRANSPORTE.name(),
+            StatusPedido.ENTREGUE.name());
+
+    // RN0072 — maior intervalo de análise aceito.
+    private static final int MESES_MAXIMOS = 24;
     private final AnaliseVendasRepository analiseVendasRepository;
     private final CategoriaRepository categoriaRepository;
     private final AnaliseVendasMapper analiseVendasMapper;
@@ -57,7 +67,7 @@ public class AnaliseVendasService {
         OffsetDateTime ateExclusivo = fim.plusDays(1).atStartOfDay(FUSO_DA_LOJA).toOffsetDateTime();
 
         List<VendaMensal> vendas = analiseVendasRepository.totaisMensaisPorCategoria(
-                StatusPedido.ENTREGUE.name(),
+                STATUS_CONSIDERADOS,
                 FUSO_DA_LOJA.getId(),
                 de,
                 ateExclusivo,
@@ -89,6 +99,15 @@ public class AnaliseVendasService {
         }
         if (fim.isBefore(inicio)) {
             throw new RegraDeNegocioException("A data de fim não pode ser anterior à data de início.");
+        }
+        // RN0072 — de 1 a 24 meses. O mês é o de calendário contado a partir
+        // do início: 10/11 a 09/12 já é um mês, 10/11 a 08/12 ainda não; e
+        // 01/01/2025 a 31/12/2026 são exatamente 24 meses.
+        if (fim.isBefore(inicio.plusMonths(1).minusDays(1))) {
+            throw new RegraDeNegocioException("O período de análise deve ter no mínimo 1 mês.");
+        }
+        if (fim.isAfter(inicio.plusMonths(MESES_MAXIMOS).minusDays(1))) {
+            throw new RegraDeNegocioException("O período de análise deve ter no máximo " + MESES_MAXIMOS + " meses.");
         }
     }
 

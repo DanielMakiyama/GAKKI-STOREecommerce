@@ -32,7 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-//RF0055 — análise do histórico de vendas por categoria, com o gráfico de linhas do RNF0043 e o limite de tempo do RNF0011.
+// RF0055 — análise do histórico de vendas por categoria: gráfico de linhas
+// (RNF0043), eixo em reais (RNF0044), legenda embaixo (RNF0045), período
+// de 1 a 24 meses (RN0072), status considerados (RN0074), exportação em
+// planilha (RF0058) e o limite de tempo do RNF0011.
 
 @DisplayName("RF0055 — análise do histórico de vendas por categoria")
 class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
@@ -56,7 +59,7 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
     // ------------------------------------------------------------
 
     @Test
-    @DisplayName("1. Uma categoria num período válido: cada mês é a soma das compras ENTREGUE")
+    @DisplayName("1. Uma categoria num período válido: cada mês é a soma das vendas consideradas")
     void umaCategoriaNumPeriodoValido() {
         entrarNaAnalise();
         consultar(INICIO_DA_MASSA, FIM_DA_MASSA, GUITARRAS);
@@ -68,8 +71,8 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
         assertValor("1400.00", valorNaTela(GUITARRAS, YearMonth.of(2026, 4)), "Guitarras em 04/2026");
         assertValor("1505.00", valorNaTela(GUITARRAS, YearMonth.of(2026, 5)),
                 "Guitarras em 05/2026 (guitarra mais cordas, que também são da categoria)");
-        assertValor("0", valorNaTela(GUITARRAS, YearMonth.of(2026, 6)),
-                "Guitarras em 06/2026 — mês sem venda entregue aparece como zero, e não some");
+        assertValor("1400.00", valorNaTela(GUITARRAS, YearMonth.of(2026, 6)),
+                "Guitarras em 06/2026 — a compra do mês está APROVADA, e aprovada conta (RN0074)");
     }
 
     // ------------------------------------------------------------
@@ -133,6 +136,21 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
             assertTrue(celula.getText().startsWith("R$"),
                     () -> "valor fora do formato em reais: " + celula.getText());
         }
+
+        // RNF0044 — o eixo usa o formato monetário completo ("R$ 20.000,00"),
+        // não o compacto ("R$ 20 mil"). O espaço depois do R$ pode ser o
+        // não separável que o Intl do navegador usa.
+        assertTrue(eixoY.stream().allMatch(rotulo -> rotulo.matches("R\\$[\\s\\u00A0]\\d{1,3}(\\.\\d{3})*,\\d{2}")),
+                () -> "rótulos do eixo vertical fora do formato R$ 20.000,00: " + eixoY);
+
+        // RNF0045 — a legenda fica na parte inferior: abaixo dos rótulos do eixo X.
+        int baseDoEixoX = navegador.findElements(PaginaAnaliseVendas.ROTULOS_DO_EIXO_X).stream()
+                .mapToInt(rotulo -> rotulo.getRect().getY()).max().orElseThrow();
+        int topoDaLegenda = navegador.findElements(PaginaAnaliseVendas.LEGENDA).stream()
+                .mapToInt(item -> item.getRect().getY()).min().orElseThrow();
+        assertTrue(topoDaLegenda > baseDoEixoX,
+                () -> "a legenda deveria estar abaixo do gráfico: legenda em y=" + topoDaLegenda
+                        + ", eixo X em y=" + baseDoEixoX);
     }
 
     // ------------------------------------------------------------
@@ -170,37 +188,42 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
     // ------------------------------------------------------------
 
     @Test
-    @DisplayName("5. Compra com status diferente de ENTREGUE não entra no cálculo")
-    void compraForaDeEntregueNaoEntra() {
-        // Pré-condição: a massa tem compras fora de ENTREGUE nestes meses.
-        // Sem elas, o caso passaria sem provar nada.
+    @DisplayName("5. Só APROVADA, EM TRANSPORTE e ENTREGUE entram no cálculo; REPROVADA não (RN0074)")
+    void soVendasConsideradasEntramNoCalculo() {
+        // Pré-condição: a massa tem, nestes meses, uma compra de cada tipo que
+        // importa. Sem elas, o caso passaria sem provar nada.
         YearMonth abril = YearMonth.of(2026, 4);
+        YearMonth maio = YearMonth.of(2026, 5);
         YearMonth junho = YearMonth.of(2026, 6);
-        BigDecimal tecladosForaEmAbril = BancoDeApoio.totalForaDeEntregue(TECLADOS, inicioDe(abril), fimDe(abril));
-        BigDecimal guitarrasForaEmJunho = BancoDeApoio.totalForaDeEntregue(GUITARRAS, inicioDe(junho), fimDe(junho));
-        assertTrue(tecladosForaEmAbril.signum() > 0, "a V1000 deveria ter compra de teclado não entregue em abril");
-        assertTrue(guitarrasForaEmJunho.signum() > 0, "a V1000 deveria ter compra de guitarra não entregue em junho");
+        YearMonth agosto = YearMonth.of(2026, 8);
+        assertTrue(BancoDeApoio.totalNaoConsiderado(TECLADOS, inicioDe(abril), fimDe(abril)).signum() > 0,
+                "a V1000 deveria ter compra REPROVADA de teclado em abril");
+        assertTrue(BancoDeApoio.totalNaoConsiderado(INTERFACES, inicioDe(agosto), fimDe(agosto)).signum() > 0,
+                "a V1000 deveria ter compra REPROVADA de interface em agosto");
 
         entrarNaAnalise();
         consultar(INICIO_DA_MASSA, FIM_DA_MASSA, TODAS.toArray(String[]::new));
 
-        assertValor("0", valorNaTela(TECLADOS, abril),
-                "Teclados em 04/2026 — só há compras REPROVADA e EM_TRANSPORTE nesse mês");
-        assertValor("0", valorNaTela(GUITARRAS, junho),
-                "Guitarras em 06/2026 — a única compra do mês não foi entregue");
+        // REPROVADA não conta — e o mês sem venda aparece como zero, sem
+        // sumir da linha (RN0073).
+        assertValor("0", valorNaTela(TECLADOS, abril), "Teclados em 04/2026 — só há compra REPROVADA");
+        assertValor("0", valorNaTela(INTERFACES, agosto), "Interfaces em 08/2026 — só há compra REPROVADA");
+        // APROVADA e EM_TRANSPORTE contam, mesmo sem ter sido entregues.
+        assertValor("1400.00", valorNaTela(GUITARRAS, junho), "Guitarras em 06/2026 — compra APROVADA");
+        assertValor("700.00", valorNaTela(PEDAIS, maio), "Pedais em 05/2026 — compra EM_TRANSPORTE");
 
-        // Em todo mês e categoria, a tela mostra a soma das ENTREGUE e
+        // Em todo mês e categoria, a tela mostra a soma das consideradas e
         // nunca a soma com as demais.
         for (String categoria : TODAS) {
             for (YearMonth mes : mesesEntre(INICIO_DA_MASSA, FIM_DA_MASSA)) {
-                BigDecimal entregue = BancoDeApoio.totalEntregue(categoria, inicioDe(mes), fimDe(mes));
-                BigDecimal fora = BancoDeApoio.totalForaDeEntregue(categoria, inicioDe(mes), fimDe(mes));
+                BigDecimal considerado = BancoDeApoio.totalConsiderado(categoria, inicioDe(mes), fimDe(mes));
+                BigDecimal ignorado = BancoDeApoio.totalNaoConsiderado(categoria, inicioDe(mes), fimDe(mes));
                 BigDecimal naTela = valorNaTela(categoria, mes);
 
-                assertValor(entregue.toPlainString(), naTela, categoria + " em " + mes.format(MES_ANO));
-                if (fora.signum() > 0) {
-                    assertNotEquals(0, entregue.add(fora).compareTo(naTela),
-                            categoria + " em " + mes.format(MES_ANO) + " incluiu compra não entregue");
+                assertValor(considerado.toPlainString(), naTela, categoria + " em " + mes.format(MES_ANO));
+                if (ignorado.signum() > 0) {
+                    assertNotEquals(0, considerado.add(ignorado).compareTo(naTela),
+                            categoria + " em " + mes.format(MES_ANO) + " incluiu compra que a RN0074 exclui");
                 }
             }
         }
@@ -211,8 +234,8 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
     // ------------------------------------------------------------
 
     @Test
-    @DisplayName("6. Compra que passa a ENTREGUE aparece na consulta seguinte")
-    void compraQuePassaAEntregueApareceNaConsultaSeguinte() {
+    @DisplayName("6. Compra entra no gráfico ao ser aprovada e continua lá até a entrega (RN0074)")
+    void compraEntraNoGraficoAoSerAprovada() {
         // O jogo de cordas é de duas categorias, e a venda tem de aparecer
         // nas duas.
         List<String> categoriasDaCompra = BancoDeApoio.categoriasDoInstrumento(CORDAS);
@@ -225,7 +248,7 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
         YearMonth mesAtual = YearMonth.from(hoje);
 
         entrarNaAnalise();
-        consultar(hoje, hoje, categoriasDaCompra.toArray(String[]::new));
+        consultar(mesAtual.atDay(1), mesAtual.atEndOfMonth(), categoriasDaCompra.toArray(String[]::new));
         Map<String, BigDecimal> antes = valoresDoMes(categoriasDaCompra, mesAtual);
 
         String numero = compraPelaApi(CORDAS, 1);
@@ -234,26 +257,24 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
         boolean estoqueDebitado = false;
 
         try {
+            // Em processamento ainda não é venda: nada muda.
+            consultar(mesAtual.atDay(1), mesAtual.atEndOfMonth(), categoriasDaCompra.toArray(String[]::new));
+            assertEquals(antes, valoresDoMes(categoriasDaCompra, mesAtual),
+                    "compra EM_PROCESSAMENTO não pode entrar no histórico");
+
+            // Aprovada: já conta, e a consulta seguinte mostra, sem cache.
             ApiDeApoio.confirmarPagamento(tokenAdmin, pedidoId);
             assertTexto("APROVADA", ApiDeApoio.statusDoPedido(token, numero), "status depois do pagamento");
             estoqueDebitado = true;
+            conferirSomaDaCompra(antes, categoriasDaCompra, mesAtual, valorDoItem, "aprovação", numero);
 
-            // Aprovada e despachada, mas ainda não entregue: não conta.
+            // Em transporte e entregue: continua contando, uma vez só.
             ApiDeApoio.despachar(tokenAdmin, pedidoId);
-            consultar(hoje, hoje, categoriasDaCompra.toArray(String[]::new));
-            assertEquals(antes, valoresDoMes(categoriasDaCompra, mesAtual),
-                    "compra EM_TRANSPORTE não pode entrar no histórico");
+            conferirSomaDaCompra(antes, categoriasDaCompra, mesAtual, valorDoItem, "despacho", numero);
 
-            // Entregue: a consulta seguinte já mostra, sem cache.
             ApiDeApoio.confirmarEntrega(tokenAdmin, pedidoId);
             assertTexto("ENTREGUE", ApiDeApoio.statusDoPedido(token, numero), "status depois da entrega");
-
-            consultar(hoje, hoje, categoriasDaCompra.toArray(String[]::new));
-            Map<String, BigDecimal> depois = valoresDoMes(categoriasDaCompra, mesAtual);
-            for (String categoria : categoriasDaCompra) {
-                assertValor(antes.get(categoria).add(valorDoItem).toPlainString(), depois.get(categoria),
-                        categoria + " em " + mesAtual.format(MES_ANO) + " depois da entrega do pedido " + numero);
-            }
+            conferirSomaDaCompra(antes, categoriasDaCompra, mesAtual, valorDoItem, "entrega", numero);
         } finally {
             // A aprovação debitou uma unidade (RN0028). Devolver deixa a
             // suíte repetível sem esgotar o estoque do seed.
@@ -304,6 +325,81 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
                 TODAS.toArray(String[]::new));
         for (int i = 1; i <= 3; i++) {
             assertRapida(consulta, ApiDeApoio.duracaoDeConsulta(consulta, tokenAdmin));
+        }
+    }
+
+    // ------------------------------------------------------------
+    // Cenário 9
+    // ------------------------------------------------------------
+
+    @Test
+    @DisplayName("9. Período fora do intervalo de 1 a 24 meses é recusado (RN0072)")
+    void periodoForaDeUmAVinteEQuatroMesesERecusado() {
+        String tokenAdmin = ApiDeApoio.tokenDoAdministrador();
+
+        // Os limites exatos: um mês e 24 meses passam; um dia a menos ou a
+        // mais, não. A regra é do backend, então vale para quem chamar a API.
+        assertEquals(200, ApiDeApoio.statusDeConsulta(caminhoDaConsulta(
+                        LocalDate.of(2025, 11, 10), LocalDate.of(2025, 12, 9), GUITARRAS), tokenAdmin),
+                "10/11 a 09/12 é exatamente um mês");
+        assertEquals(400, ApiDeApoio.statusDeConsulta(caminhoDaConsulta(
+                        LocalDate.of(2025, 11, 10), LocalDate.of(2025, 12, 8), GUITARRAS), tokenAdmin),
+                "10/11 a 08/12 é menos de um mês");
+        assertEquals(200, ApiDeApoio.statusDeConsulta(caminhoDaConsulta(
+                        LocalDate.of(2025, 1, 1), LocalDate.of(2026, 12, 31), GUITARRAS), tokenAdmin),
+                "01/01/2025 a 31/12/2026 são exatamente 24 meses");
+        assertEquals(400, ApiDeApoio.statusDeConsulta(caminhoDaConsulta(
+                        LocalDate.of(2025, 1, 1), LocalDate.of(2027, 1, 1), GUITARRAS), tokenAdmin),
+                "mais de 24 meses");
+
+        // Pela tela: a recusa aparece com a mensagem, e nenhum gráfico é desenhado.
+        entrarNaAnalise();
+        preencherData(PaginaAnaliseVendas.INICIO, LocalDate.of(2026, 4, 1));
+        preencherData(PaginaAnaliseVendas.FIM, LocalDate.of(2026, 4, 15));
+        clicar(PaginaAnaliseVendas.categoria(GUITARRAS));
+        clicar(PaginaAnaliseVendas.BOTAO_CONSULTAR);
+
+        String erro = textoDe(PaginaAnaliseVendas.ERRO);
+        assertTrue(erro.contains("no mínimo 1 mês"), () -> "mensagem da recusa: " + erro);
+        assertTrue(navegador.findElements(PaginaAnaliseVendas.GRAFICO).isEmpty(),
+                "período recusado não desenha gráfico");
+    }
+
+    // ------------------------------------------------------------
+    // Cenário 10
+    // ------------------------------------------------------------
+
+    @Test
+    @DisplayName("10. Exportar os dados do gráfico em planilha (RF0058)")
+    void exportaOsDadosDoGraficoEmPlanilha() {
+        entrarNaAnalise();
+        consultar(INICIO_DA_MASSA, FIM_DA_MASSA, GUITARRAS, PEDAIS);
+
+        // Captura o arquivo em vez de baixá-lo: o teste lê o CSV que o botão
+        // gera, sem depender da pasta de downloads do navegador.
+        JavascriptExecutor js = (JavascriptExecutor) navegador;
+        js.executeScript("""
+                window.__planilha = null;
+                URL.createObjectURL = (arquivo) => { window.__planilha = arquivo; return 'blob:teste'; };
+                URL.revokeObjectURL = () => {};
+                HTMLAnchorElement.prototype.click = function () {};
+                """);
+        clicar(PaginaAnaliseVendas.BOTAO_EXPORTAR);
+        String csv = (String) js.executeAsyncScript(
+                "const pronto = arguments[arguments.length - 1]; window.__planilha.text().then(pronto);");
+
+        List<String> linhas = csv.replace("\uFEFF", "").lines().toList();
+        assertEquals("Período (mês/ano);Categoria;Valor de venda (R$)", linhas.get(0),
+                "cabeçalho com período, categoria e valor, como pede a RF0058");
+        assertEquals(1 + 2 * 6, linhas.size(), "uma linha por categoria e por mês, além do cabeçalho");
+
+        // Cada linha da planilha bate com o valor exibido na tela.
+        for (String linha : linhas.subList(1, linhas.size())) {
+            String[] campos = linha.split(";");
+            String categoria = campos[1].replace("\"", "");
+            YearMonth mes = YearMonth.parse(campos[0], MES_ANO);
+            assertValor(new BigDecimal(campos[2].replace(",", ".")).toPlainString(), valorNaTela(categoria, mes),
+                    "planilha × tela: " + categoria + " em " + campos[0]);
         }
     }
 
@@ -368,6 +464,18 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
         return valores;
     }
 
+    // Cenário 6 — reconsulta o mês e confere que a compra foi somada uma vez
+    // em cada categoria dela.
+    private void conferirSomaDaCompra(Map<String, BigDecimal> antes, List<String> categorias, YearMonth mes,
+                                      BigDecimal valorDoItem, String momento, String numero) {
+        consultar(mes.atDay(1), mes.atEndOfMonth(), categorias.toArray(String[]::new));
+        Map<String, BigDecimal> depois = valoresDoMes(categorias, mes);
+        for (String categoria : categorias) {
+            assertValor(antes.get(categoria).add(valorDoItem).toPlainString(), depois.get(categoria),
+                    categoria + " em " + mes.format(MES_ANO) + " depois da " + momento + " do pedido " + numero);
+        }
+    }
+
     private Map<String, BigDecimal> valoresDaTela() {
         return navegador.findElements(PaginaAnaliseVendas.VALORES).stream().collect(Collectors.toMap(
                 celula -> celula.getDomAttribute("data-categoria") + " " + celula.getDomAttribute("data-mes"),
@@ -402,7 +510,7 @@ class RF0055AnaliseVendasTest extends BaseVendasE2ETest {
                 LocalDate primeiroDia = mes.atDay(1).isBefore(inicio) ? inicio : mes.atDay(1);
                 LocalDate ultimoDia = mes.atEndOfMonth().isAfter(fim) ? fim : mes.atEndOfMonth();
 
-                BigDecimal esperado = BancoDeApoio.totalEntregue(categoria,
+                BigDecimal esperado = BancoDeApoio.totalConsiderado(categoria,
                         inicioDoDia(primeiroDia), inicioDoDia(ultimoDia.plusDays(1)));
 
                 assertValor(esperado.toPlainString(), valorNaTela(categoria, mes),

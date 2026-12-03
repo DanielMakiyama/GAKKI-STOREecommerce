@@ -104,6 +104,23 @@ public final class ApiDeApoio {
         return instrumento(codigo).get("quantidadeEstoque").asInt();
     }
 
+    /**
+     * RF0051 — tenta registrar uma entrada de estoque e devolve só o status
+     * HTTP, para os casos que esperam a recusa (400, 403, 404). O corpo é
+     * um mapa para poder omitir campo de propósito.
+     */
+    public static int statusAoRegistrarEntrada(String token, java.util.Map<String, Object> corpo) {
+        try {
+            HttpRequest requisicao = autenticada("/estoque/entradas", token)
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(corpo)))
+                    .header("Content-Type", "application/json")
+                    .build();
+            return CLIENTE.send(requisicao, HttpResponse.BodyHandlers.ofString()).statusCode();
+        } catch (Exception e) {
+            throw new IllegalStateException("Falha ao registrar a entrada de estoque " + corpo, e);
+        }
+    }
+
     public static BigDecimal precoDoInstrumento(String codigo) {
         // asText e não asDouble: o valor é monetário e vira BigDecimal
         // sem passar por binário de ponto flutuante.

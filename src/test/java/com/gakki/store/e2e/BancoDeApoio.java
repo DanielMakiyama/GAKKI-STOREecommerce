@@ -333,6 +333,57 @@ public final class BancoDeApoio {
         }
     }
 
+    /** RF0051 — quantos lotes de entrada o instrumento tem. */
+    public static int quantidadeDeLotes(String codigo) {
+        String sql = """
+                SELECT count(*) FROM item_estoque e
+                  JOIN instrumento i ON i.id = e.instrumento_id
+                 WHERE i.codigo = ?""";
+
+        try (Connection conexao = conectar();
+             PreparedStatement comando = conexao.prepareStatement(sql)) {
+
+            comando.setString(1, codigo);
+            try (ResultSet r = comando.executeQuery()) {
+                r.next();
+                return r.getInt(1);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("Falha ao contar os lotes de " + codigo + " em " + URL, e);
+        }
+    }
+
+    /**
+     * RF0051 — desfaz o que a suíte de estoque gravou: os lotes e o
+     * fornecedor de teste, e o valor de venda do instrumento. A quantidade
+     * em estoque volta com restaurarEstoqueDoSeed. Sem isso, o preço do
+     * pedal ficaria recalculado e as suítes de vendas, que contam com
+     * R$ 700, quebrariam.
+     */
+    public static void desfazerEntradasDeTeste(String fornecedor, String codigo, BigDecimal valorVenda) {
+        String lotes = "DELETE FROM item_estoque WHERE fornecedor_id IN (SELECT id FROM fornecedor WHERE nome = ?)";
+        String fornecedores = "DELETE FROM fornecedor WHERE nome = ?";
+        String preco = "UPDATE instrumento SET valor_venda = ? WHERE codigo = ?";
+
+        try (Connection conexao = conectar()) {
+            try (PreparedStatement comando = conexao.prepareStatement(lotes)) {
+                comando.setString(1, fornecedor);
+                comando.executeUpdate();
+            }
+            try (PreparedStatement comando = conexao.prepareStatement(fornecedores)) {
+                comando.setString(1, fornecedor);
+                comando.executeUpdate();
+            }
+            try (PreparedStatement comando = conexao.prepareStatement(preco)) {
+                comando.setBigDecimal(1, valorVenda);
+                comando.setString(2, codigo);
+                comando.executeUpdate();
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("Falha ao desfazer as entradas de teste em " + URL, e);
+        }
+    }
+
     public static void restaurarEstoqueDoSeed() {
         String sql = """
                 UPDATE instrumento i
@@ -406,7 +457,8 @@ public final class BancoDeApoio {
     // ------------------------------------------------------------
 
     /** Soma dos itens das compras ENTREGUE da categoria em [de, ateExclusivo). */
-    public static BigDecimal totalEntregue(String categoria, OffsetDateTime de, OffsetDateTime ateExclusivo) {
+    /** RN0074 — soma das compras que o gráfico considera: APROVADA, EM_TRANSPORTE e ENTREGUE. */
+    public static BigDecimal totalConsiderado(String categoria, OffsetDateTime de, OffsetDateTime ateExclusivo) {
         return totalVendido(categoria, de, ateExclusivo, true);
     }
 
@@ -416,17 +468,18 @@ public final class BancoDeApoio {
      * <p>Serve de pré-condição ao caso que verifica a exclusão: sem compra
      * fora de ENTREGUE no período, "não entrou" não provaria nada.
      */
-    public static BigDecimal totalForaDeEntregue(String categoria, OffsetDateTime de, OffsetDateTime ateExclusivo) {
+    /** RN0074 — soma das compras que o gráfico ignora (REPROVADA, EM_PROCESSAMENTO, trocas). */
+    public static BigDecimal totalNaoConsiderado(String categoria, OffsetDateTime de, OffsetDateTime ateExclusivo) {
         return totalVendido(categoria, de, ateExclusivo, false);
     }
 
     private static BigDecimal totalVendido(String categoria, OffsetDateTime de, OffsetDateTime ateExclusivo,
-                                           boolean entregue) {
+                                           boolean considerado) {
         String sql = """
                 SELECT coalesce(sum(ip.quantidade * ip.valor_unitario), 0)
                   FROM pedido p
                   JOIN item_pedido ip ON ip.pedido_id = p.id
-                 WHERE (p.status = 'ENTREGUE') = ?
+                 WHERE (p.status IN ('APROVADA', 'EM_TRANSPORTE', 'ENTREGUE')) = ?
                    AND p.criado_em >= ?
                    AND p.criado_em <  ?
                    AND EXISTS (SELECT 1
@@ -438,7 +491,7 @@ public final class BancoDeApoio {
         try (Connection conexao = conectar();
              PreparedStatement comando = conexao.prepareStatement(sql)) {
 
-            comando.setBoolean(1, entregue);
+            comando.setBoolean(1, considerado);
             comando.setObject(2, de);
             comando.setObject(3, ateExclusivo);
             comando.setString(4, categoria);

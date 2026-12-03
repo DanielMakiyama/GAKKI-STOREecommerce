@@ -22,14 +22,14 @@ public interface AnaliseVendasRepository extends Repository<Pedido, Long> {
               JOIN item_pedido ip           ON ip.pedido_id = p.id
               JOIN instrumento_categoria ic ON ic.instrumento_id = ip.instrumento_id
               JOIN categoria c              ON c.id = ic.categoria_id
-             WHERE p.status = :status
+             WHERE p.status IN (:status)
                AND p.criado_em >= :inicio
                AND p.criado_em <  :fimExclusivo
                AND c.id IN (:categoriaIds)
              GROUP BY c.nome, mes
              ORDER BY c.nome, mes
             """, nativeQuery = true)
-    List<VendaMensal> totaisMensaisPorCategoria(@Param("status") String status,
+    List<VendaMensal> totaisMensaisPorCategoria(@Param("status") Collection<String> status,
                                                 @Param("fuso") String fuso,
                                                 @Param("inicio") OffsetDateTime inicio,
                                                 @Param("fimExclusivo") OffsetDateTime fimExclusivo,
