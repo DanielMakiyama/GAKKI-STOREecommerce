@@ -79,6 +79,18 @@ gakki:
     # uma compra REPROVADA quando quiser, e acionável pela tela, porque
     # o cliente cadastra o cartão por lá.
     digitos-recusados: ${PAGAMENTO_DIGITOS_RECUSADOS:0000}
+  catalogo:
+    inativacao-automatica:
+      # RF0013 — "inativar livros sem estoque e que não possuem venda com
+      # valor inferior a parâmetro predefinido no sistema". Este é o
+      # parâmetro: abaixo dele, o instrumento parado sai do catálogo.
+      valor-limite: ${CATALOGO_VALOR_LIMITE_INATIVACAO:100.00}
+      # Dias desde o cadastro antes de o instrumento poder ser inativado:
+      # o recém-cadastrado também está sem estoque, sem venda e com preço
+      # zero enquanto espera o primeiro lote.
+      carencia-dias: ${CATALOGO_CARENCIA_DIAS:30}
+      # Todo dia às 3h. O painel do administrador também executa sob demanda.
+      cron: "${CATALOGO_CRON_INATIVACAO:0 0 3 * * *}"
   ia:
     # RNF0044 — modelo aberto servido pelo Ollama na própria máquina.
     url: ${IA_URL:http://localhost:11434}

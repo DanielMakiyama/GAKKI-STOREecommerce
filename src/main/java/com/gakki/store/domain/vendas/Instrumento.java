@@ -24,10 +24,6 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 // Catálogo de instrumentos (RF0011). Equivale ao "livro" do DRS.
-//
-// `quantidadeEstoque` é somente lida pelo fluxo de criação de pedido: a
-// RN0031 compara a quantidade pedida com a disponível, e nada decrementa
-// nesta fase (contrato de Vendas v3, decisão 1).
 
 @Entity
 @EntityListeners(AuditoriaListener.class)
@@ -71,6 +67,26 @@ public class Instrumento {
     @Column(name = "quantidade_estoque", nullable = false)
     private Integer quantidadeEstoque = 0;
 
+    // RN0011 — dados obrigatórios do cadastro, adaptados do livro: o
+    // código de barras faz o papel do ISBN, e as dimensões são as mesmas.
+    @Column(name = "codigo_barras", nullable = false, length = 13, unique = true)
+    private String codigoBarras;
+
+    @Column(name = "peso_kg", nullable = false, precision = 6, scale = 2)
+    private BigDecimal pesoKg;
+
+    @Column(name = "altura_cm", nullable = false, precision = 6, scale = 1)
+    private BigDecimal alturaCm;
+
+    @Column(name = "largura_cm", nullable = false, precision = 6, scale = 1)
+    private BigDecimal larguraCm;
+
+    @Column(name = "profundidade_cm", nullable = false, precision = 6, scale = 1)
+    private BigDecimal profundidadeCm;
+
+    // RF0012, RF0013 e RF0016. Nunca muda sozinho: toda troca passa pelo
+    // service, que grava a categoria e a justificativa no histórico
+    // (RN0015, RN0016, RN0017).
     @Column(nullable = false)
     private boolean ativo = true;
 

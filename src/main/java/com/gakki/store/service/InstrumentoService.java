@@ -10,11 +10,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// Catálogo (RF0011), somente leitura.
-//
-// O cadastro e a inativação de instrumento (RF0012, RF0051) são de outra
-// fatia: o enunciado desta atividade pressupõe que o catálogo e o estoque
-// já existam na base. Por isso aqui não há adicionar, alterar nem remover.
+// Vitrine do catálogo, somente leitura e só com instrumentos ativos e com
+// preço. A manutenção do catálogo (RF0011 a RF0016) está no
+// CadastroInstrumentoService.
 
 @Service
 @RequiredArgsConstructor

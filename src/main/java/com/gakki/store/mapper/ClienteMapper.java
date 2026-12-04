@@ -8,7 +8,10 @@ import com.gakki.store.dto.request.TelefoneRequest;
 import com.gakki.store.dto.response.ClienteResponse;
 import com.gakki.store.dto.response.ClienteResumoResponse;
 import com.gakki.store.dto.response.TelefoneResponse;
+import com.gakki.store.repository.ClienteRepository;
 import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
 
 @Component
 public class ClienteMapper {
@@ -63,7 +66,8 @@ public class ClienteMapper {
     }
 
    //Linha da listagem administrativa (RF0024)
-    public ClienteResumoResponse paraResumo(Cliente cliente) {
+    // RN0027 — `ranking` é nulo quando o cliente ainda não comprou nada.
+    public ClienteResumoResponse paraResumo(Cliente cliente, ClienteRepository.RankingCliente ranking) {
         Usuario usuario = cliente.getUsuario();
         return new ClienteResumoResponse(
                 cliente.getId(),
@@ -71,7 +75,10 @@ public class ClienteMapper {
                 cliente.getNome(),
                 usuario.getEmail(),
                 Formatos.mascararCpf(cliente.getCpf()),
-                usuario.isAtivo());
+                usuario.isAtivo(),
+                ranking == null ? null : ranking.getPosicao(),
+                ranking == null ? BigDecimal.ZERO : ranking.getTotalGasto(),
+                ranking == null ? 0L : ranking.getCompras());
     }
 
     private void aplicarTelefone(TelefoneRequest telefone, Cliente cliente) {

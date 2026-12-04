@@ -26,7 +26,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 // RF0021 — cadastro de cliente.
 
@@ -170,10 +174,19 @@ public class ClienteService {
                                                         String codigo,
                                                         Boolean ativo,
                                                         Pageable paginacao) {
-        Page<ClienteResumoResponse> pagina = clienteRepository
-                .findAll(ClienteSpecification.comFiltros(nome, email, cpf, codigo, ativo), paginacao)
-                .map(clienteMapper::paraResumo);
-        return PaginaResponse.de(pagina);
+        Page<Cliente> pagina = clienteRepository
+                .findAll(ClienteSpecification.comFiltros(nome, email, cpf, codigo, ativo), paginacao);
+
+        // RN0027 — uma consulta só para a página inteira, e não uma por
+        // linha.
+        List<Long> ids = pagina.getContent().stream().map(Cliente::getId).toList();
+        Map<Long, ClienteRepository.RankingCliente> rankingPorCliente = ids.isEmpty()
+                ? Map.of()
+                : clienteRepository.rankingDosClientes(ids).stream()
+                        .collect(Collectors.toMap(ClienteRepository.RankingCliente::getClienteId, Function.identity()));
+
+        return PaginaResponse.de(pagina.map(cliente ->
+                clienteMapper.paraResumo(cliente, rankingPorCliente.get(cliente.getId()))));
     }
 
     /**

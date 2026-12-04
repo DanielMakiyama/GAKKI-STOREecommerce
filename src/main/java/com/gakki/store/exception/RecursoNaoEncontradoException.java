@@ -33,4 +33,16 @@ public class RecursoNaoEncontradoException extends RuntimeException {
     public static RecursoNaoEncontradoException cupom(String codigo) {
         return new RecursoNaoEncontradoException("Cupom não encontrado: " + codigo);
     }
+
+    public static RecursoNaoEncontradoException fabricante(Long id) {
+        return new RecursoNaoEncontradoException("Fabricante não encontrado: " + id);
+    }
+
+    public static RecursoNaoEncontradoException grupoPrecificacao(Long id) {
+        return new RecursoNaoEncontradoException("Grupo de precificação não encontrado: " + id);
+    }
+
+    public static RecursoNaoEncontradoException categoria(Long id) {
+        return new RecursoNaoEncontradoException("Categoria não encontrada: " + id);
+    }
 }

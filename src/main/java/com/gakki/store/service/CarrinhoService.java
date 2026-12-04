@@ -261,6 +261,13 @@ public class CarrinhoService {
     // RN0031 e RN0044 — o disponível não é o estoque: é o estoque menos o que está bloqueado.
 
     public int disponivelPara(Instrumento instrumento, Long clienteId) {
+        // RF0012/RF0013 — instrumento inativado depois de entrar no
+        // carrinho deixa de estar à venda: conta como esgotado, e a RN0032
+        // o retira do carrinho com aviso ao cliente.
+        if (!instrumento.isAtivo()) {
+            return 0;
+        }
+
         long emCarrinhosAlheios = valor(carrinhoRepository.quantidadeBloqueadaPorOutros(
                 instrumento.getId(), clienteId, OffsetDateTime.now()));
 

@@ -63,7 +63,7 @@ public class SecurityConfig {
                         .requestMatchers("/auth/registrar", "/auth/login", "/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.GET, "/bandeiras").permitAll()
                         .requestMatchers(HttpMethod.GET, "/instrumentos", "/instrumentos/*").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/categorias").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/categorias", "/fabricantes").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
