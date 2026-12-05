@@ -65,7 +65,7 @@ GAKKI-STOREecommerce/                (backend)
 │   └── exception/                   erros padronizados (ProblemDetail)
 ├── src/main/resources/
 │   ├── application.yml              configuração (lê as variáveis do .env)
-│   └── db/migration/                migrations Flyway V1–V19 + seeds V999–V1002
+│   └── db/migration/                migrations Flyway V1–V20 + seeds V999–V1003
 ├── src/test/java/com/gakki/store/
 │   ├── e2e/                         suíte Selenium (casos/, paginas/, apoio)
 │   └── service/ia/                  testes de unidade do chat
@@ -125,7 +125,7 @@ Os scripts já gravam o histórico do Flyway, então o backend reconhece o banco
 como pronto e não tenta recriar nada.
 
 O que a carga contém: 1 administrador, 8 clientes com endereços e cartões,
-34 instrumentos em 8 categorias, cupons, 85 pedidos de jan/2025 a nov/2026
+36 instrumentos em 8 categorias, cupons, 85 pedidos de jan/2025 a nov/2026
 (o gráfico de análise tem dados no período 10/11/2025 a 15/03/2026) e o
 histórico do chatbot.
 
@@ -188,6 +188,7 @@ A tela de login tem atalhos por perfil. Usuários da carga:
 | Perfil | E-mail | Senha |
 |---|---|---|
 | Administrador | `admin@gakkistore.com` | `Admin@2026` |
+| Gerente de vendas (autoriza preço abaixo da margem, RN0014) | `gerente@gakkistore.com` | `Gerente@2026` |
 | Cliente de demonstração | `cliente@gakkistore.com` | `Cliente@2026` |
 | Demais clientes | `maria.souza@example.com`, `joao.pereira@example.com`, `beatriz.lima@example.com`, `lucas.ferreira@example.com`, `carla.mendes@example.com`, `rafael.costa@example.com`, `ana.ribeiro@example.com` | `Senha@2026` |
 
@@ -209,6 +210,9 @@ no sistema têm prioridade sobre o arquivo.
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | origem permitida do front |
 | `CARRINHO_PRAZO_BLOQUEIO` | `PT15M` | prazo de bloqueio do carrinho (RN0044) |
 | `PAGAMENTO_DIGITOS_RECUSADOS` | `0000` | final de cartão recusado pela operadora simulada (RN0037) |
+| `CATALOGO_VALOR_LIMITE_INATIVACAO` | `100.00` | preço abaixo do qual o instrumento parado é inativado (RF0013) |
+| `CATALOGO_CARENCIA_DIAS` | `30` | dias desde o cadastro antes da inativação automática (RF0013) |
+| `CATALOGO_CRON_INATIVACAO` | `0 0 3 * * *` | horário da rotina de inativação automática (RF0013) |
 | `IA_URL` | `http://localhost:11434` | endereço do Ollama |
 | `IA_MODELO_BASE` | `llama3.2:3b` | modelo do chat (o `.env.example` já usa `shizumaky08/gakki-v2`) |
 | `IA_NUM_GPU` | `0` | camadas na placa de vídeo; 0 = só processador |

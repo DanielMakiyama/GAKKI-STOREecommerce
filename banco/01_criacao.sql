@@ -2,7 +2,7 @@
 -- GAKKI STORE — 01_criacao.sql
 -- Script de CRIAÇÃO do banco: tabelas, sequences, constraints, índices.
 --
--- Gerado a partir das migrations Flyway V1 a V19 aplicadas num banco
+-- Gerado a partir das migrations Flyway V1 a V20 aplicadas num banco
 -- vazio (pg_dump --schema-only). Inclui a tabela flyway_schema_history,
 -- para que o backend reconheça o banco como já migrado.
 --
@@ -19,6 +19,8 @@
 --
 
 
+-- Dumped from database version 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+-- Dumped by pg_dump version 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -34,6 +36,50 @@ SET row_security = off;
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
+
+--
+-- Name: autorizacao_preco; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.autorizacao_preco (
+    id bigint NOT NULL,
+    instrumento_id bigint NOT NULL,
+    valor_anterior numeric(12,2) NOT NULL,
+    valor_novo numeric(12,2) NOT NULL,
+    valor_minimo numeric(12,2) NOT NULL,
+    gerente_email character varying(150) NOT NULL,
+    solicitante_email character varying(150),
+    criado_em timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_autorizacao_preco_abaixo_da_margem CHECK ((valor_novo < valor_minimo)),
+    CONSTRAINT ck_autorizacao_preco_nao_negativo CHECK ((valor_novo >= (0)::numeric))
+);
+
+
+--
+-- Name: TABLE autorizacao_preco; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.autorizacao_preco IS 'Preços abaixo da margem do grupo autorizados pelo gerente de vendas (RN0014)';
+
+
+--
+-- Name: autorizacao_preco_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.autorizacao_preco_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: autorizacao_preco_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.autorizacao_preco_id_seq OWNED BY public.autorizacao_preco.id;
+
 
 --
 -- Name: bandeira; Type: TABLE; Schema: public; Owner: -
@@ -642,6 +688,66 @@ ALTER SEQUENCE public.grupo_precificacao_id_seq OWNED BY public.grupo_precificac
 
 
 --
+-- Name: historico_status_instrumento; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.historico_status_instrumento (
+    id bigint NOT NULL,
+    instrumento_id bigint NOT NULL,
+    tipo character varying(10) NOT NULL,
+    categoria character varying(30) NOT NULL,
+    justificativa character varying(255) NOT NULL,
+    automatica boolean DEFAULT false NOT NULL,
+    usuario_email character varying(150),
+    criado_em timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_historico_status_automatica CHECK (((NOT automatica) OR (((tipo)::text = 'INATIVACAO'::text) AND ((categoria)::text = 'FORA_DE_MERCADO'::text)))),
+    CONSTRAINT ck_historico_status_categoria CHECK (((((tipo)::text = 'INATIVACAO'::text) AND ((categoria)::text = ANY ((ARRAY['FORA_DE_MERCADO'::character varying, 'DESCONTINUADO'::character varying, 'DEFEITO_OU_RECALL'::character varying, 'CADASTRO_INCORRETO'::character varying, 'OUTRO'::character varying])::text[]))) OR (((tipo)::text = 'ATIVACAO'::text) AND ((categoria)::text = ANY ((ARRAY['RETORNO_AO_MERCADO'::character varying, 'REPOSICAO_DE_ESTOQUE'::character varying, 'CADASTRO_CORRIGIDO'::character varying, 'OUTRO'::character varying])::text[]))))),
+    CONSTRAINT ck_historico_status_justificativa CHECK ((length(TRIM(BOTH FROM justificativa)) > 0)),
+    CONSTRAINT ck_historico_status_tipo CHECK (((tipo)::text = ANY ((ARRAY['INATIVACAO'::character varying, 'ATIVACAO'::character varying])::text[])))
+);
+
+
+--
+-- Name: TABLE historico_status_instrumento; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.historico_status_instrumento IS 'Ativações e inativações de instrumento com categoria e justificativa (RN0015, RN0016, RN0017)';
+
+
+--
+-- Name: COLUMN historico_status_instrumento.automatica; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.historico_status_instrumento.automatica IS 'TRUE = inativação automática da RF0013, sempre FORA_DE_MERCADO (RN0016)';
+
+
+--
+-- Name: COLUMN historico_status_instrumento.usuario_email; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.historico_status_instrumento.usuario_email IS 'Quem executou; NULL quando foi a rotina agendada';
+
+
+--
+-- Name: historico_status_instrumento_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.historico_status_instrumento_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: historico_status_instrumento_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.historico_status_instrumento_id_seq OWNED BY public.historico_status_instrumento.id;
+
+
+--
 -- Name: instrumento; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -657,6 +763,13 @@ CREATE TABLE public.instrumento (
     quantidade_estoque integer DEFAULT 0 NOT NULL,
     ativo boolean DEFAULT true NOT NULL,
     criado_em timestamp with time zone DEFAULT now() NOT NULL,
+    codigo_barras character varying(13) NOT NULL,
+    peso_kg numeric(6,2) NOT NULL,
+    altura_cm numeric(6,1) NOT NULL,
+    largura_cm numeric(6,1) NOT NULL,
+    profundidade_cm numeric(6,1) NOT NULL,
+    CONSTRAINT ck_instrumento_codigo_barras CHECK (((codigo_barras)::text ~ '^[0-9]{13}$'::text)),
+    CONSTRAINT ck_instrumento_dimensoes_positivas CHECK (((peso_kg > (0)::numeric) AND (altura_cm > (0)::numeric) AND (largura_cm > (0)::numeric) AND (profundidade_cm > (0)::numeric))),
     CONSTRAINT ck_instrumento_estoque_nao_negativo CHECK ((quantidade_estoque >= 0)),
     CONSTRAINT ck_instrumento_valor_venda_nao_negativo CHECK ((valor_venda >= (0)::numeric))
 );
@@ -694,7 +807,42 @@ COMMENT ON COLUMN public.instrumento.quantidade_estoque IS 'Estoque disponível;
 -- Name: COLUMN instrumento.ativo; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.instrumento.ativo IS 'FALSE = inativado (RF0012); fora do escopo desta fatia, mas a coluna já nasce pronta';
+COMMENT ON COLUMN public.instrumento.ativo IS 'FALSE = inativado (RF0012, RF0013); toda mudança fica em historico_status_instrumento';
+
+
+--
+-- Name: COLUMN instrumento.codigo_barras; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.instrumento.codigo_barras IS 'Código de barras EAN-13, único (RN0011)';
+
+
+--
+-- Name: COLUMN instrumento.peso_kg; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.instrumento.peso_kg IS 'Peso em quilogramas (RN0011 — dimensões)';
+
+
+--
+-- Name: COLUMN instrumento.altura_cm; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.instrumento.altura_cm IS 'Altura em centímetros (RN0011 — dimensões)';
+
+
+--
+-- Name: COLUMN instrumento.largura_cm; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.instrumento.largura_cm IS 'Largura em centímetros (RN0011 — dimensões)';
+
+
+--
+-- Name: COLUMN instrumento.profundidade_cm; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.instrumento.profundidade_cm IS 'Profundidade em centímetros (RN0011 — dimensões)';
 
 
 --
@@ -1534,6 +1682,13 @@ ALTER SEQUENCE public.usuario_id_seq OWNED BY public.usuario.id;
 
 
 --
+-- Name: autorizacao_preco id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.autorizacao_preco ALTER COLUMN id SET DEFAULT nextval('public.autorizacao_preco_id_seq'::regclass);
+
+
+--
 -- Name: bandeira id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1615,6 +1770,13 @@ ALTER TABLE ONLY public.fornecedor ALTER COLUMN id SET DEFAULT nextval('public.f
 --
 
 ALTER TABLE ONLY public.grupo_precificacao ALTER COLUMN id SET DEFAULT nextval('public.grupo_precificacao_id_seq'::regclass);
+
+
+--
+-- Name: historico_status_instrumento id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.historico_status_instrumento ALTER COLUMN id SET DEFAULT nextval('public.historico_status_instrumento_id_seq'::regclass);
 
 
 --
@@ -1731,6 +1893,14 @@ ALTER TABLE ONLY public.flyway_schema_history
 
 
 --
+-- Name: autorizacao_preco pk_autorizacao_preco; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.autorizacao_preco
+    ADD CONSTRAINT pk_autorizacao_preco PRIMARY KEY (id);
+
+
+--
 -- Name: bandeira pk_bandeira; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1824,6 +1994,14 @@ ALTER TABLE ONLY public.fornecedor
 
 ALTER TABLE ONLY public.grupo_precificacao
     ADD CONSTRAINT pk_grupo_precificacao PRIMARY KEY (id);
+
+
+--
+-- Name: historico_status_instrumento pk_historico_status_instrumento; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.historico_status_instrumento
+    ADD CONSTRAINT pk_historico_status_instrumento PRIMARY KEY (id);
 
 
 --
@@ -2067,6 +2245,14 @@ ALTER TABLE ONLY public.instrumento
 
 
 --
+-- Name: instrumento uk_instrumento_codigo_barras; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.instrumento
+    ADD CONSTRAINT uk_instrumento_codigo_barras UNIQUE (codigo_barras);
+
+
+--
 -- Name: modelo_ia uk_modelo_ia_versao; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2114,6 +2300,13 @@ CREATE INDEX flyway_schema_history_s_idx ON public.flyway_schema_history USING b
 
 
 --
+-- Name: ix_autorizacao_preco_instrumento; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_autorizacao_preco_instrumento ON public.autorizacao_preco USING btree (instrumento_id);
+
+
+--
 -- Name: ix_cartao_cliente; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2153,6 +2346,13 @@ CREATE INDEX ix_endereco_cliente ON public.endereco USING btree (cliente_id);
 --
 
 CREATE INDEX ix_feedback_resposta_data ON public.feedback_resposta USING btree (COALESCE(atualizado_em, criado_em));
+
+
+--
+-- Name: ix_historico_status_instrumento; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_historico_status_instrumento ON public.historico_status_instrumento USING btree (instrumento_id, criado_em DESC);
 
 
 --
@@ -2296,6 +2496,14 @@ CREATE UNIQUE INDEX ux_modelo_ia_ativo ON public.modelo_ia USING btree (ativo) W
 
 
 --
+-- Name: autorizacao_preco fk_autorizacao_preco_instrumento; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.autorizacao_preco
+    ADD CONSTRAINT fk_autorizacao_preco_instrumento FOREIGN KEY (instrumento_id) REFERENCES public.instrumento(id);
+
+
+--
 -- Name: carrinho fk_carrinho_cliente; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2373,6 +2581,14 @@ ALTER TABLE ONLY public.feedback_resposta
 
 ALTER TABLE ONLY public.feedback_resposta
     ADD CONSTRAINT fk_feedback_resposta_mensagem FOREIGN KEY (mensagem_id) REFERENCES public.mensagem_chat(id);
+
+
+--
+-- Name: historico_status_instrumento fk_historico_status_instrumento; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.historico_status_instrumento
+    ADD CONSTRAINT fk_historico_status_instrumento FOREIGN KEY (instrumento_id) REFERENCES public.instrumento(id);
 
 
 --
