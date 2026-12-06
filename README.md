@@ -68,10 +68,11 @@ GAKKI-STOREecommerce/                (backend)
 │   └── db/migration/                migrations Flyway V1–V20 + seeds V999–V1003
 ├── src/test/java/com/gakki/store/
 │   ├── e2e/                         suíte Selenium (casos/, paginas/, apoio)
-│   └── service/ia/                  testes de unidade do chat
+│   └── service/                     testes de unidade (serviços e chat)
 ├── scripts/limpar_dados_de_teste.sql
 ├── postman/                         coleção da API
 ├── .env.example                     modelo das variáveis — copie para .env
+├── Dockerfile                       imagem do backend para publicação
 └── pom.xml
 
 frontGAKKI-ecommerce/                (frontend)
@@ -82,7 +83,8 @@ frontGAKKI-ecommerce/                (frontend)
 │   ├── api/client.js                único ponto de acesso à API
 │   └── utils/
 ├── .env.example
-├── Dockerfile, nginx.conf           publicação do build
+├── Dockerfile, nginx.conf           publicação do build com Docker
+├── vercel.json                      rotas do React na Vercel
 └── package.json
 ```
 
@@ -215,6 +217,7 @@ no sistema têm prioridade sobre o arquivo.
 | `CATALOGO_CRON_INATIVACAO` | `0 0 3 * * *` | horário da rotina de inativação automática (RF0013) |
 | `IA_URL` | `http://localhost:11434` | endereço do Ollama |
 | `IA_MODELO_BASE` | `llama3.2:3b` | modelo do chat (o `.env.example` já usa `shizumaky08/gakki-v2`) |
+| `IA_AQUECER` | `true` | carrega o modelo de IA na subida; use `false` onde não houver Ollama |
 | `IA_NUM_GPU` | `0` | camadas na placa de vídeo; 0 = só processador |
 | `IA_TIMEOUT` | `PT180S` | espera máxima pela resposta da IA |
 | `LOG_SQL` | `INFO` | `DEBUG` mostra o SQL do Hibernate |
@@ -229,7 +232,7 @@ segredo vem de variável de ambiente.
 
 ```
 cd backend
-.\mvnw.cmd test            # testes de unidade (chat: filtro e validador) — não precisam de nada no ar
+.\mvnw.cmd test            # testes de unidade (serviços e chat) — não precisam de nada no ar
 .\mvnw.cmd test -Pe2e      # suíte Selenium — exige banco, backend, frontend e Chrome
 ```
 
@@ -245,7 +248,9 @@ psql -h localhost -U gakki -d gakki -f scripts/limpar_dados_de_teste.sql
 
 ---
 
-## 6. Publicação (build de produção)
+## 6. Publicação (deploy)
+
+### 6.1 Build de produção
 
 **Backend** — gera um único `.jar` executável:
 
@@ -278,7 +283,71 @@ docker build --build-arg VITE_API_URL=https://seu-servidor/api/v1 -t gakki-front
 docker run -p 80:80 gakki-front
 ```
 
-O Ollama precisa estar acessível pelo backend no endereço de `IA_URL`.
+Para o chat funcionar, o Ollama precisa estar acessível pelo backend no
+endereço de `IA_URL`.
+
+### 6.2 Publicar na internet (planos gratuitos)
+
+Banco no [Neon](https://neon.com), backend no [Render](https://render.com) e
+frontend na [Vercel](https://vercel.com). Os planos gratuitos bastam; não é
+preciso cadastrar cartão. Tenha os dois repositórios na sua conta do GitHub
+(faça um *fork* se não forem seus) e siga a ordem abaixo.
+
+**1) Banco de dados — Neon**
+
+1. Crie um projeto (PostgreSQL 18, região AWS US East 2 — Ohio).
+2. Clique em **Connect**, desligue **Connection pooling** (o Flyway precisa de
+   conexão direta) e copie o endereço, no formato
+   `postgresql://USUARIO:SENHA@HOST/neondb?sslmode=require`.
+3. Não rode nenhum script: na primeira subida do backend, o Flyway cria as
+   tabelas e carrega os dados no banco vazio.
+
+**2) Backend — Render**
+
+1. **New → Web Service** e escolha o repositório `GAKKI-STOREecommerce`.
+2. Language **Docker** (usa o `Dockerfile` da raiz), Region **Ohio**,
+   instância **Free**.
+3. Em **Environment Variables**, use **Add from .env** com o bloco abaixo,
+   trocando `HOST`, `USUARIO` e `SENHA` pelos dados do Neon:
+
+```
+DB_URL=jdbc:postgresql://HOST/neondb?sslmode=require
+DB_USERNAME=USUARIO
+DB_PASSWORD=SENHA
+IA_AQUECER=false
+PORT=8080
+```
+
+4. Adicione também `JWT_SECRET` e clique em **Generate** (a chave precisa ter
+   no mínimo 32 bytes).
+5. Clique em **Deploy Web Service** e aguarde o status **Live**.
+6. Teste `https://SEU-BACK.onrender.com/api/v1/categorias`: deve vir uma lista
+   em JSON.
+
+**3) Frontend — Vercel**
+
+1. **Add New → Project**, importe `frontGAKKI-ecommerce` (preset **Vite**,
+   plano **Hobby**).
+2. Em **Environment Variables**, crie
+   `VITE_API_URL=https://SEU-BACK.onrender.com/api/v1`.
+3. Clique em **Deploy** e copie o endereço principal (em **Domains**). O
+   `vercel.json` faz as rotas do React funcionarem ao recarregar a página.
+
+**4) Liberar o frontend no backend (CORS)**
+
+No Render, em **Environment**, crie
+`CORS_ALLOWED_ORIGINS=https://SEU-FRONT.vercel.app` (sem barra no final) e
+salve. Depois que o serviço reiniciar, abra o site e faça login.
+
+**Limitações da publicação gratuita**
+
+- O backend desliga após 15 minutos sem acesso; o primeiro acesso seguinte
+  demora (abra o site alguns minutos antes de usar).
+- O chat de recomendação fica indisponível: o Ollama e o modelo (~2 GB) não
+  cabem no plano gratuito. Para usar o chat, rode o projeto localmente
+  (seção 3) ou aponte `IA_URL` para um servidor próprio com Ollama.
+- Use apenas dados fictícios: a tela de login tem atalhos de acesso por
+  perfil, inclusive o de administrador.
 
 ---
 
@@ -291,5 +360,6 @@ O Ollama precisa estar acessível pelo backend no endereço de `IA_URL`.
 | `password authentication failed for user "gakki"` | usuário/senha do banco diferentes do `.env` — ajuste `DB_USERNAME`/`DB_PASSWORD` |
 | chat responde "assistente indisponível" | Ollama fechado ou modelo não baixado: `ollama list` deve mostrar o modelo de `IA_MODELO_BASE` |
 | texto da IA sem sentido | placa de vídeo incompatível: mantenha `IA_NUM_GPU=0` |
+| site publicado abre, mas não carrega os produtos | confira `VITE_API_URL` na Vercel (com `/api/v1`) e `CORS_ALLOWED_ORIGINS` no Render (sem barra no final); ao mudar a `VITE_API_URL`, publique o front de novo |
 | `ERR_CONNECTION_REFUSED` nos testes Selenium | frontend não está rodando (`npm run dev`) |
 | `ollama pull` responde "invalid model name" | use o nome exato `shizumaky08/gakki-v2`, sem espaços |
