@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface CarrinhoRepository extends JpaRepository<Carrinho, Long> {
@@ -32,4 +34,18 @@ public interface CarrinhoRepository extends JpaRepository<Carrinho, Long> {
     Long quantidadeBloqueadaPorOutros(@Param("instrumentoId") Long instrumentoId,
                                       @Param("clienteId") Long clienteId,
                                       @Param("agora") OffsetDateTime agora);
+
+    // A mesma conta, para vários instrumentos de uma vez (vitrine): linhas
+    // {instrumentoId, soma}. Instrumento sem bloqueio não aparece.
+    @Query("""
+            select i.instrumento.id, sum(i.quantidade)
+            from ItemCarrinho i
+            where i.instrumento.id in :instrumentoIds
+              and i.carrinho.cliente.id <> :clienteId
+              and i.carrinho.bloqueadoAte > :agora
+            group by i.instrumento.id
+            """)
+    List<Object[]> quantidadesBloqueadasPorOutros(@Param("instrumentoIds") Collection<Long> instrumentoIds,
+                                                  @Param("clienteId") Long clienteId,
+                                                  @Param("agora") OffsetDateTime agora);
 }

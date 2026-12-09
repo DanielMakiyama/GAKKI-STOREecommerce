@@ -3,6 +3,7 @@ package com.gakki.store.service;
 import com.gakki.store.domain.cliente.Cliente;
 import com.gakki.store.domain.cliente.Endereco;
 import com.gakki.store.domain.vendas.Carrinho;
+import com.gakki.store.domain.vendas.Disponibilidade;
 import com.gakki.store.domain.vendas.Instrumento;
 import com.gakki.store.domain.vendas.ItemCarrinho;
 import com.gakki.store.domain.vendas.ItemRetirado;
@@ -31,7 +32,10 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 // Carrinho, frete e bloqueio temporário (RF0031, RF0032, RF0034, RN0031, RN0032, RN0044, RN0045, RNF0042).
@@ -45,6 +49,10 @@ public class CarrinhoService {
     private static final BigDecimal FRETE_POR_PECA_ADICIONAL = new BigDecimal("5.00");
     private static final BigDecimal FRETE_ADICIONAL_FORA_DE_SP = new BigDecimal("10.00");
     private static final String ESTADO_SEM_ADICIONAL = "SP";
+
+    // Id que nenhum cliente tem: "carrinhos de todo mundo" no disponiveisPara.
+    private static final Long SEM_CLIENTE = -1L;
+
     private final CarrinhoRepository carrinhoRepository;
     private final InstrumentoRepository instrumentoRepository;
     private final EnderecoRepository enderecoRepository;
@@ -274,7 +282,52 @@ public class CarrinhoService {
         long aguardandoAprovacao = valor(pedidoRepository.quantidadeComStatus(
                 instrumento.getId(), StatusPedido.EM_PROCESSAMENTO));
 
-        return (int) (instrumento.getQuantidadeEstoque() - emCarrinhosAlheios - aguardandoAprovacao);
+        return Disponibilidade.calcular(true, instrumento.getQuantidadeEstoque(),
+                emCarrinhosAlheios, aguardandoAprovacao);
+    }
+
+    /*
+     * A mesma conta do disponivelPara, para vários instrumentos de uma vez:
+     * é o que a vitrine mostra. Duas consultas no total, e não duas por card.
+     *
+     * `clienteId` nulo (visitante, ou administrador, que não tem carrinho):
+     * nenhum carrinho é "o seu", então todos descontam. Como nenhum cliente
+     * tem id negativo, o SEM_CLIENTE reaproveita a consulta de "carrinhos
+     * dos outros" sem tratar nulo em SQL.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> disponiveisPara(Collection<Instrumento> instrumentos, Long clienteId) {
+        if (instrumentos.isEmpty()) {
+            return Map.of();
+        }
+
+        List<Long> ids = instrumentos.stream().map(Instrumento::getId).toList();
+        Long quem = clienteId != null ? clienteId : SEM_CLIENTE;
+
+        Map<Long, Long> emCarrinhosAlheios = somaPorInstrumento(
+                carrinhoRepository.quantidadesBloqueadasPorOutros(ids, quem, OffsetDateTime.now()));
+        Map<Long, Long> aguardandoAprovacao = somaPorInstrumento(
+                pedidoRepository.quantidadesComStatus(ids, StatusPedido.EM_PROCESSAMENTO));
+
+        Map<Long, Integer> disponiveis = new HashMap<>();
+        for (Instrumento instrumento : instrumentos) {
+            Long id = instrumento.getId();
+            disponiveis.put(id, Disponibilidade.paraExibir(Disponibilidade.calcular(
+                    instrumento.isAtivo(),
+                    instrumento.getQuantidadeEstoque(),
+                    emCarrinhosAlheios.getOrDefault(id, 0L),
+                    aguardandoAprovacao.getOrDefault(id, 0L))));
+        }
+        return disponiveis;
+    }
+
+    // As consultas agrupadas devolvem linhas {instrumentoId, soma}.
+    private Map<Long, Long> somaPorInstrumento(List<Object[]> linhas) {
+        Map<Long, Long> soma = new HashMap<>();
+        for (Object[] linha : linhas) {
+            soma.put(((Number) linha[0]).longValue(), ((Number) linha[1]).longValue());
+        }
+        return soma;
     }
 
     public void validarDisponibilidade(Instrumento instrumento, int quantidade, Long clienteId) {

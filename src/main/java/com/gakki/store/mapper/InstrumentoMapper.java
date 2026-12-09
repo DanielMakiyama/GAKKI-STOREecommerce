@@ -22,7 +22,7 @@ import java.util.List;
 @Component
 public class InstrumentoMapper {
 
-    public InstrumentoResponse paraResponse(Instrumento instrumento) {
+    public InstrumentoResponse paraResponse(Instrumento instrumento, int disponivel) {
         return new InstrumentoResponse(
                 instrumento.getId(),
                 instrumento.getCodigo(),
@@ -32,6 +32,7 @@ public class InstrumentoMapper {
                 instrumento.getAnoFabricacao(),
                 instrumento.getValorVenda(),
                 instrumento.getQuantidadeEstoque(),
+                disponivel,
                 instrumento.isAtivo(),
                 nomesDasCategorias(instrumento));
     }

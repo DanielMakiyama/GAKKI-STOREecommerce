@@ -53,16 +53,27 @@ public class InstrumentoController {
 
     // ------------------------- vitrine -------------------------
 
+    // O token é opcional aqui: sem ele (visitante) o `usuario` chega nulo. Com
+    // ele, o `disponivel` de cada instrumento deixa de descontar o carrinho
+    // do próprio cliente.
     @GetMapping
     public ResponseEntity<PaginaResponse<InstrumentoResponse>> listar(
-            @PageableDefault(size = 20, sort = "nome", direction = Sort.Direction.ASC) Pageable paginacao) {
+            @PageableDefault(size = 20, sort = "nome", direction = Sort.Direction.ASC) Pageable paginacao,
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
 
-        return ResponseEntity.ok(instrumentoService.listar(paginacao));
+        return ResponseEntity.ok(instrumentoService.listar(paginacao, emailDe(usuario)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<InstrumentoResponse> buscarPorId(@PathVariable Long id) {
-        return ResponseEntity.ok(instrumentoService.buscarPorId(id));
+    public ResponseEntity<InstrumentoResponse> buscarPorId(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
+
+        return ResponseEntity.ok(instrumentoService.buscarPorId(id, emailDe(usuario)));
+    }
+
+    private String emailDe(UsuarioAutenticado usuario) {
+        return usuario == null ? null : usuario.getUsername();
     }
 
     // ---------------------- administração ----------------------

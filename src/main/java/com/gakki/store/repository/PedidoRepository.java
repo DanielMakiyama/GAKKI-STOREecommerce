@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface PedidoRepository extends JpaRepository<Pedido, Long> {
@@ -44,6 +46,17 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
             """)
     Long quantidadeComStatus(@Param("instrumentoId") Long instrumentoId,
                              @Param("status") StatusPedido status);
+
+    // A mesma conta, para vários instrumentos de uma vez (vitrine): linhas
+    // {instrumentoId, soma}. Instrumento sem compra nesse status não aparece.
+    @Query("""
+            select i.instrumento.id, sum(i.quantidade)
+            from ItemPedido i
+            where i.instrumento.id in :instrumentoIds and i.pedido.status = :status
+            group by i.instrumento.id
+            """)
+    List<Object[]> quantidadesComStatus(@Param("instrumentoIds") Collection<Long> instrumentoIds,
+                                        @Param("status") StatusPedido status);
 
     // RF0038 - número único do pedido, no formato PED-00001.
     @Query(value = "SELECT nextval('seq_numero_pedido')", nativeQuery = true)
