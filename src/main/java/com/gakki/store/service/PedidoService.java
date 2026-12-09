@@ -7,6 +7,7 @@ import com.gakki.store.domain.vendas.Carrinho;
 import com.gakki.store.domain.vendas.Cupom;
 import com.gakki.store.domain.vendas.Instrumento;
 import com.gakki.store.domain.vendas.ItemPedido;
+import com.gakki.store.domain.vendas.Parcelamento;
 import com.gakki.store.domain.vendas.Pedido;
 import com.gakki.store.domain.vendas.enums.StatusPedido;
 import com.gakki.store.dto.request.FinalizarCompraRequest;
@@ -101,7 +102,8 @@ public class PedidoService {
         Pedido pedido = montarPedido(cliente, endereco, carrinho, valorFrete, valorTotal);
         cupons.forEach(cupom -> pedido.adicionarPagamento(pedidoMapper.paraPagamento(cupom)));
         linhasDeCartao.forEach(linha -> pedido.adicionarPagamento(
-                pedidoMapper.paraPagamento(cartaoDoCliente(linha.cartaoCreditoId(), cliente), linha.valor())));
+                pedidoMapper.paraPagamento(cartaoDoCliente(linha.cartaoCreditoId(), cliente),
+                        linha.valor(), linha.quantidadeDeParcelas())));
 
         // Salva antes de amarrar os cupons: eles precisam do id do pedido.
         Pedido gravado = pedidoRepository.save(pedido);
@@ -250,6 +252,9 @@ public class PedidoService {
 
         // Cada cartão precisa ser do cliente — a busca já faz a checagem.
         linhas.forEach(linha -> cartaoDoCliente(linha.cartaoCreditoId(), cliente));
+
+        // Parcelamento: sem juros, até 10x, parcela de ao menos R$ 10,00 — por linha.
+        linhas.forEach(linha -> Parcelamento.validar(linha.valor(), linha.quantidadeDeParcelas()));
 
         BigDecimal valorEmCartoes = linhas.stream()
                 .map(PagamentoCartaoRequest::valor)

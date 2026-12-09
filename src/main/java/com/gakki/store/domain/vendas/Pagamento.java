@@ -59,6 +59,11 @@ public class Pagamento {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal valor;
 
+    // Parcelas sem juros da linha de cartão; 1 = à vista. Linha de cupom é
+    // sempre 1 (o CHECK ck_pagamento_parcelas_so_cartao garante).
+    @Column(nullable = false)
+    private Integer parcelas = 1;
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {

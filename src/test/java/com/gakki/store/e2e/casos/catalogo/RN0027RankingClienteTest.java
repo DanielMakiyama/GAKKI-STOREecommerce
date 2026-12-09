@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * execução, e o ranking muda com elas — que é justamente a regra.
  */
 @DisplayName("RN0027 — ranking de clientes pelo perfil de compra")
-class RN0027RankingClienteTest extends BaseCatalogoE2ETest {
+class git RN0027RankingClienteTest extends BaseCatalogoE2ETest {
 
     @Test
     @DisplayName("1. O primeiro do ranking aparece como 1º na consulta de clientes")

@@ -33,10 +33,11 @@ public class PedidoMapper {
         return itemPedido;
     }
 
-    public Pagamento paraPagamento(Cartao cartao, BigDecimal valor) {
+    public Pagamento paraPagamento(Cartao cartao, BigDecimal valor, int parcelas) {
         Pagamento pagamento = new Pagamento();
         pagamento.setCartao(cartao);
         pagamento.setValor(valor);
+        pagamento.setParcelas(parcelas);
         return pagamento;
     }
 
@@ -57,7 +58,8 @@ public class PedidoMapper {
                 .map(pagamento -> new PagamentoCartaoResponse(
                         pagamento.getCartao().getApelido(),
                         pagamento.getCartao().getUltimosDigitos(),
-                        pagamento.getValor()))
+                        pagamento.getValor(),
+                        pagamento.getParcelas()))
                 .toList();
 
         List<String> cupons = pedido.getPagamentos().stream()

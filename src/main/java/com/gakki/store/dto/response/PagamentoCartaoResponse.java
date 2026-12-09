@@ -6,5 +6,6 @@ import java.math.BigDecimal;
 public record PagamentoCartaoResponse(
         String cartaoApelido,
         String ultimosDigitos,
-        BigDecimal valor) {
+        BigDecimal valor,
+        int parcelas) {
 }
